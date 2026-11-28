@@ -9,9 +9,9 @@ import httpx
 import pytest
 import uvicorn
 
-from quarantine_plugine.server.app import app
-from quarantine_plugine.server.models.create_run import RunRequest
-from quarantine_plugine.utils.base_http_client import BaseHttpClient
+from quarantine_plugine_server.server.app import app
+from quarantine_plugine_server.server.models.create_run import RunRequest
+from quarantine_plugine_server.utils.base_http_client import BaseHttpClient
 
 REPO = "tech"
 COMMIT = "6ashsvba"

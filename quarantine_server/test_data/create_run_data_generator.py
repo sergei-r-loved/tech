@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 from random import choices, choice
 
-from quarantine_plugine.plugin import Result, Test
-from quarantine_plugine.server.models.create_run import RunRequest, RunTest
+from quarantine_plugine_server.plugin import Result, Test
+from quarantine_plugine_server.server.models.create_run import RunRequest, RunTest
 
 
 def _generate_random_commit():

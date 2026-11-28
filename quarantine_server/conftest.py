@@ -4,7 +4,7 @@ from pytest import MonkeyPatch
 import psycopg
 import pytest
 
-from quarantine_plugine.server.app import app
+from quarantine_plugine_server.server.app import app
 from testcontainers.community.postgres import PostgresContainer
 
 INIT_DB = Path(__file__).resolve().parent / "init_db" / "schema.sql"

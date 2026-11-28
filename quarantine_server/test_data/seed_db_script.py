@@ -1,9 +1,9 @@
 from logging import getLogger
 from datetime import UTC, datetime, timedelta
 import random
-from quarantine_plugine.server.db import Database
-from quarantine_plugine.server.settings import Settings
-from quarantine_plugine.test_data.create_run_data_generator import (
+from quarantine_plugine_server.server.db import Database
+from quarantine_plugine_server.server.settings import Settings
+from quarantine_plugine_server.test_data.create_run_data_generator import (
     make_valid_test,
     make_valid_run,
 )

@@ -4,8 +4,8 @@ from pathlib import Path
 from psycopg.errors import UniqueViolation
 import pytest
 
-from quarantine_plugine.server.models.create_run import RunRequest
-from quarantine_plugine.test_data.create_run_data_generator import make_valid_run
+from quarantine_plugine_server.server.models.create_run import RunRequest
+from quarantine_plugine_server.test_data.create_run_data_generator import make_valid_run
 
 
 REPO = "tech/quarantine_plugin"
