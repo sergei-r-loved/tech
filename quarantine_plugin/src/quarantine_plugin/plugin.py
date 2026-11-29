@@ -35,8 +35,7 @@ class Result:
     tests: list[Test] = field(default_factory=list)
 
 
-APP_DIR = Path(__file__).resolve().parent
-PATH_TO_QUARANTINE = APP_DIR / "quarantine.txt"
+QUARANTINE_FILE = "quarantine.txt"
 RESULTS: Result = Result()
 QUARANTINED_TESTS: set = set()
 ATTEMPTS_TO_POST_RUNS = 3
@@ -105,7 +104,7 @@ def get_quarantine_list(source: Path) -> set[str] | None:
 
 
 def pytest_collection_modifyitems(session, config, items):
-    quarantinied = get_quarantine_list(config.rootdir / "quarantined.txt") or set()
+    quarantinied = get_quarantine_list(config.rootpath / QUARANTINE_FILE) or set()
     matched = set()
     for item in items:
         base = item.nodeid.split("[")[

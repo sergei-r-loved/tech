@@ -4,7 +4,7 @@ from logging import getLogger
 
 from quarantine_server.db import Database
 from quarantine_server.settings import Settings
-from quarantine_server.test_data.create_run_data_generator import (
+from test_data.create_run_data_generator import (
     make_valid_run,
     make_valid_test,
 )

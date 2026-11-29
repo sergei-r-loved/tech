@@ -8,8 +8,6 @@ from testcontainers.community.postgres import PostgresContainer
 
 from quarantine_server.app import app
 
-pytest_plugins = ["pytester"]
-
 INIT_DB = Path(__file__).resolve().parent / "init_db" / "schema.sql"
 
 

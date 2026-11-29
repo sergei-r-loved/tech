@@ -1070,18 +1070,14 @@ version = "0.1.0"
 source = { editable = "quarantine_plugin" }
 dependencies = [
     { name = "httpx" },
-]
-
-[package.dev-dependencies]
-dev = [
     { name = "pytest" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "httpx", specifier = ">=0.28.1" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pytest", specifier = ">=9.1.1" },
+]
 
 [[package]]
 name = "quarantine-server"

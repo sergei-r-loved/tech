@@ -19,3 +19,7 @@ members = ["quarantine_server", "quarantine_plugin"]
 [tool.uv.sources]
 quarantine_plugin = { workspace = true }
 quarantine_server = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p pytester"

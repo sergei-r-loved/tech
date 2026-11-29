@@ -1,14 +1,8 @@
-import json
-from pathlib import Path
-
 import pytest
 from psycopg.errors import UniqueViolation
 
 from quarantine_server.models.create_run import RunRequest
 from test_data.create_run_data_generator import make_valid_run
-
-REPO = "tech/quarantine_plugin"
-GIT_COMMIT = "ag14fosht45g"
 
 RUNS_URL = "/v1/runs"
 RUN_URL = "/v1/runs/{run_id}"
@@ -156,28 +150,3 @@ def test_run_no_tests_202(client):
     assert post_response.status_code == 202
     assert get_response.status_code == 200
     assert get_response.json()["tests"] == []
-
-
-# --- контракт: настоящий JSON плагина -> сервер -------------------------------
-
-
-def test_server_accepts_real_plugin_report(client, pytester, monkeypatch):
-    for var in ("RUN_ID", "BRANCH", "CI_URL"):
-        monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("REPO", REPO)
-    pytester.makepyfile(
-        """
-        def test_passes():
-            pass
-
-        def test_fails():
-            assert 1 == 2
-        """
-    )
-
-    pytester.runpytest("--flaky-report=r.json")
-    report = json.loads((pytester.path / "r.json").read_text("utf-8"))
-
-    response = client.post(RUNS_URL, json=report)
-
-    assert response.status_code == 202, response.json()

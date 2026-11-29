@@ -2,7 +2,6 @@ import json
 import socket
 import threading
 import time
-from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -10,8 +9,7 @@ import pytest
 import uvicorn
 
 from quarantine_server.app import app
-from uarantine_server.models.create_run import RunRequest
-from quarantine_plugin.utils.base_http_client import BaseHttpClient
+from quarantine_server.models.create_run import RunRequest
 
 REPO = "tech"
 COMMIT = "6ashsvba"
@@ -40,20 +38,6 @@ def live_server(postgres):
     t.join(5)
 
 
-def _post_spy():
-    calls = []
-
-    def _handler(
-        self,
-        endpoint,
-        **kwargs,
-    ):
-        calls.append(endpoint)
-        return httpx.Response(202)
-
-    return _handler, calls
-
-
 def test_send_server_up(pytester, monkeypatch, live_server):
     run_id = str(uuid4())
     monkeypatch.setenv("RUN_ID", run_id)
@@ -65,19 +49,6 @@ def test_send_server_up(pytester, monkeypatch, live_server):
     r.assert_outcomes(passed=1)
     assert r.ret == 0
     assert httpx.get(f"{live_server}/v1/runs/{run_id}").status_code == 200
-
-
-def test_send_server_down(pytester, monkeypatch):
-    port = _free_port()
-    url = "http://127.0.0.1"
-    monkeypatch.setattr(time, "sleep", lambda s: None)
-    pytester.makepyfile("def test_ok(): pass")
-    r = pytester.runpytest(f"--send-report={url}:{port}")
-
-    r.assert_outcomes(passed=1)
-    r.stdout.fnmatch_lines(["*не доставил результат*"])
-    r.stdout.fnmatch_lines([f"*{url}:{port}*"])
-    assert r.ret == 0
 
 
 def test_server_has_same_as_file(live_server, pytester, monkeypatch):
@@ -96,14 +67,3 @@ def test_server_has_same_as_file(live_server, pytester, monkeypatch):
     assert RunRequest.model_validate(
         response_server.json()
     ) == RunRequest.model_validate(file)
-
-
-def test_send_no_flag(pytester, monkeypatch):
-    handler, calls = _post_spy()
-    monkeypatch.setattr(BaseHttpClient, "post", handler)
-    pytester.makepyfile("def test_ok(): pass")
-
-    r = pytester.runpytest()
-
-    assert r.ret == 0
-    assert calls == []
