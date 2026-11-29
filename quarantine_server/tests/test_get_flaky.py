@@ -1,10 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
-from quarantine_plugine.test_data.create_run_data_generator import (
+from test_data.create_run_data_generator import (
     make_valid_run,
-    make_valid_test,
 )
 
 RUNS_URL = "/v1/runs"

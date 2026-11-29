@@ -1,8 +1,8 @@
 from typing import Annotated
 
-from fastapi import Request, Depends
+from fastapi import Depends, Request
 
-from quarantine_plugine.server.repository import Repository
+from quarantine_server.repository import Repository
 
 
 def get_repositry(request: Request):

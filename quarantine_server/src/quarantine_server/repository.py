@@ -1,5 +1,6 @@
 from psycopg import Connection
-from quarantine_plugine.server.models.create_run import RunRequest, RunTest
+
+from quarantine_server.models.create_run import RunRequest, RunTest
 
 
 class Repository:

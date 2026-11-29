@@ -1,13 +1,13 @@
-from logging import getLogger
-from datetime import UTC, datetime, timedelta
 import random
-from quarantine_plugine.server.db import Database
-from quarantine_plugine.server.settings import Settings
-from quarantine_plugine.test_data.create_run_data_generator import (
-    make_valid_test,
-    make_valid_run,
-)
+from datetime import UTC, datetime, timedelta
+from logging import getLogger
 
+from quarantine_server.db import Database
+from quarantine_server.settings import Settings
+from test_data.create_run_data_generator import (
+    make_valid_run,
+    make_valid_test,
+)
 
 logger = getLogger(__name__)
 

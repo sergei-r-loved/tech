@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from quarantine_plugine.server.models.custom_base_model import CustomBaseModel
+from quarantine_server.models.custom_base_model import CustomBaseModel
 
 
 class RunTest(CustomBaseModel):

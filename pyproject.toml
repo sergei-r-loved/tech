@@ -4,24 +4,22 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = [
-    "fastapi[standard]>=0.162.0",
-    "httpx>=0.28.1",
-    "httpx2>=2.16.0",
-    "psycopg[binary,pool]>=3.3.9",
-    "pydantic-settings>=2.16.2",
+dependencies = ["quarantine_plugin", "quarantine_server"]
+
+[dependency-groups]
+dev=[
     "pytest>=9.1.1",
     "ruff>=0.17.3",
     "testcontainers[postgres]>=4.15.0",
 ]
 
-[project.scripts]
-tech = "tech:main"
+[tool.uv.workspace]
+members = ["quarantine_server", "quarantine_plugin"]
 
-[build-system]
-requires = ["uv_build>=0.12.17,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv.sources]
+quarantine_plugin = { workspace = true }
+quarantine_server = { workspace = true }
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
-addopts = "-p quarantine_plugine.plugin"
+testpaths = ["tests"]
+addopts = "-p pytester"

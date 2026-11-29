@@ -2,13 +2,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Response
 
-from quarantine_plugine.server.settings import Settings
-from quarantine_plugine.server.db import Database
-from quarantine_plugine.server.models.create_run import (
+from quarantine_server.db import Database
+from quarantine_server.dependency import RepositoryDep
+from quarantine_server.models.create_run import (
     CreateResponse,
     RunRequest,
 )
-from quarantine_plugine.server.dependency import RepositoryDep
+from quarantine_server.settings import Settings
 
 
 @asynccontextmanager
