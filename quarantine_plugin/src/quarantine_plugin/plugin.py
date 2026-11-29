@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from httpx import NetworkError, RemoteProtocolError, TimeoutException
 
-from utils.base_http_client import BaseHttpClient
+from quarantine_plugin.utils.base_http_client import BaseHttpClient
 
 BASE_URL = "http://127.0.0.1:8000"
 
@@ -105,7 +105,7 @@ def get_quarantine_list(source: Path) -> set[str] | None:
 
 
 def pytest_collection_modifyitems(session, config, items):
-    quarantinied = get_quarantine_list(PATH_TO_QUARANTINE) or set()
+    quarantinied = get_quarantine_list(config.rootdir / "quarantined.txt") or set()
     matched = set()
     for item in items:
         base = item.nodeid.split("[")[

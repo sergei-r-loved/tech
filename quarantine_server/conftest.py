@@ -1,11 +1,14 @@
 from pathlib import Path
-from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
+
 import psycopg
 import pytest
-
-from quarantine_plugine_server.server.app import app
+from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 from testcontainers.community.postgres import PostgresContainer
+
+from quarantine_server.app import app
+
+pytest_plugins = ["pytester"]
 
 INIT_DB = Path(__file__).resolve().parent / "init_db" / "schema.sql"
 

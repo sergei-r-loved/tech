@@ -9,17 +9,12 @@ import httpx
 import pytest
 import uvicorn
 
-from quarantine_plugine_server.server.app import app
-from quarantine_plugine_server.server.models.create_run import RunRequest
-from quarantine_plugine_server.utils.base_http_client import BaseHttpClient
+from quarantine_server.app import app
+from uarantine_server.models.create_run import RunRequest
+from quarantine_plugin.utils.base_http_client import BaseHttpClient
 
 REPO = "tech"
 COMMIT = "6ashsvba"
-
-
-def _read_plugin():
-    path_to_conftest = Path(__file__).resolve().parent.parent / "plugin.py"
-    return path_to_conftest.read_text("utf-8")
 
 
 def _free_port():
@@ -64,7 +59,6 @@ def test_send_server_up(pytester, monkeypatch, live_server):
     monkeypatch.setenv("RUN_ID", run_id)
     monkeypatch.setenv("REPO", REPO)
     monkeypatch.setenv("GIT_COMMIT", COMMIT)
-    pytester.makeconftest(_read_plugin())
     pytester.makepyfile("def test_ok(): pass")
     r = pytester.runpytest(f"--send-report={live_server}")
 
@@ -77,7 +71,6 @@ def test_send_server_down(pytester, monkeypatch):
     port = _free_port()
     url = "http://127.0.0.1"
     monkeypatch.setattr(time, "sleep", lambda s: None)
-    pytester.makeconftest(_read_plugin())
     pytester.makepyfile("def test_ok(): pass")
     r = pytester.runpytest(f"--send-report={url}:{port}")
 
@@ -92,7 +85,6 @@ def test_server_has_same_as_file(live_server, pytester, monkeypatch):
     monkeypatch.setenv("RUN_ID", run_id)
     monkeypatch.setenv("REPO", REPO)
     monkeypatch.setenv("GIT_COMMIT", COMMIT)
-    pytester.makeconftest(_read_plugin())
     pytester.makepyfile("def test_ok(): pass")
 
     r = pytester.runpytest("--flaky-report=r.json", f"--send-report={live_server}")
@@ -109,7 +101,6 @@ def test_server_has_same_as_file(live_server, pytester, monkeypatch):
 def test_send_no_flag(pytester, monkeypatch):
     handler, calls = _post_spy()
     monkeypatch.setattr(BaseHttpClient, "post", handler)
-    pytester.makeconftest(_read_plugin())
     pytester.makepyfile("def test_ok(): pass")
 
     r = pytester.runpytest()

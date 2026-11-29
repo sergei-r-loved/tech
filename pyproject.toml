@@ -4,24 +4,18 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = ["quarantine_plugin", "quarantine_server"]
 
 [dependency-groups]
 dev=[
+    "pytest>=9.1.1",
     "ruff>=0.17.3",
     "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.uv.workspace]
-members = ["quarantine_plugin_server", "quarantine_plugin_client"]
+members = ["quarantine_server", "quarantine_plugin"]
 
-[project.scripts]
-tech = "tech:main"
-
-[build-system]
-requires = ["uv_build>=0.12.17,<0.13.0"]
-build-backend = "uv_build"
-
-[tool.pytest.ini_options]
-pythonpath = ["."]
-addopts = "-p quarantine_plugine_server.plugin"
+[tool.uv.sources]
+quarantine_plugin = { workspace = true }
+quarantine_server = { workspace = true }

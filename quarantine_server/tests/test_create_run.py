@@ -1,12 +1,11 @@
 import json
 from pathlib import Path
 
-from psycopg.errors import UniqueViolation
 import pytest
+from psycopg.errors import UniqueViolation
 
-from quarantine_plugine_server.server.models.create_run import RunRequest
-from quarantine_plugine_server.test_data.create_run_data_generator import make_valid_run
-
+from quarantine_server.models.create_run import RunRequest
+from test_data.create_run_data_generator import make_valid_run
 
 REPO = "tech/quarantine_plugin"
 GIT_COMMIT = "ag14fosht45g"
@@ -162,16 +161,10 @@ def test_run_no_tests_202(client):
 # --- контракт: настоящий JSON плагина -> сервер -------------------------------
 
 
-def _plugin_source() -> str:
-    return (Path(__file__).resolve().parent.parent / "plugin.py").read_text("utf-8")
-
-
 def test_server_accepts_real_plugin_report(client, pytester, monkeypatch):
     for var in ("RUN_ID", "BRANCH", "CI_URL"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("REPO", REPO)
-    monkeypatch.setenv("GIT_COMMIT", GIT_COMMIT)
-    pytester.makeconftest(_plugin_source())
     pytester.makepyfile(
         """
         def test_passes():
