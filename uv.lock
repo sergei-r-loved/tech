@@ -1296,6 +1296,9 @@ dev = [
     { name = "ruff" },
     { name = "testcontainers" },
 ]
+lint = [
+    { name = "ruff" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1309,6 +1312,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.3" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
 ]
+lint = [{ name = "ruff" }]
 
 [[package]]
 name = "testcontainers"

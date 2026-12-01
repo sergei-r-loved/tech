@@ -28,14 +28,14 @@ jobs:
           enable-cache: true
 
       - name: Install ruff
-        run: uv sync --locked --only-package ruff
+        run: uv sync --locked --only-group lint
 
       - name: Run ruff check
-        run: uv run ruff check --output-format=github
+        run: uv run --locked ruff check --output-format=github
 
       - name: Run ruff check
         if: always()
-        run: uv run ruff format --check
+        run: uv run --locked ruff format --check
 
   tests_packages:
     runs-on: ubuntu-latest

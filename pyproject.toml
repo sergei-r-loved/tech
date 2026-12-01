@@ -12,6 +12,9 @@ dev=[
     "ruff>=0.17.3",
     "testcontainers[postgres]>=4.15.0",
 ]
+lint = [
+    "ruff",
+]
 
 [tool.uv.workspace]
 members = ["quarantine_server", "quarantine_plugin"]
