@@ -23,6 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
       - name: Install ruff
         run: uv sync --locked ruff
 
@@ -56,7 +60,7 @@ jobs:
 
       - name: Run tests
         working-directory: ${{ matrix.package }}
-        run: uv run pytest  --package $ {{ matrix.package }} --junitxml=report-${{ matrix.package }}.xml
+        run: uv run pytest --junitxml=report-${{ matrix.package }}.xml
 
       # Имя артефакта должно быть уникальным для каждой ячейки матрицы, иначе конфликт.
       - name: Upload report
