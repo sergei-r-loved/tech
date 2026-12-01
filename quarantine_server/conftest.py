@@ -4,8 +4,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
-from quarantine_server.app import app
 from testcontainers.community.postgres import PostgresContainer
+
+from quarantine_server.app import app
 
 INIT_DB = Path(__file__).resolve().parent / "init_db" / "schema.sql"
 

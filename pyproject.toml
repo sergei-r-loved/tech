@@ -25,7 +25,11 @@ testpaths = ["tests"]
 addopts = "-p pytester"
 
 [tool.ruff]
-# Exclude a variety of commonly ignored directories.
+src = [
+    "quarantine_plugin/src",
+    "quarantine_server/src",
+]
+
 exclude = [
     ".bzr",
     ".direnv",
@@ -98,3 +102,9 @@ docstring-code-format = false
 # This only has an effect when the `docstring-code-format` setting is
 # enabled.
 docstring-code-line-length = "dynamic"
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "quarantine_plugin",
+    "quarantine_server",
+]

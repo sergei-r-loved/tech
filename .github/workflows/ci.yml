@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches:
+     - 'main'
+  pull_request:
+    branches: 
+     - 'main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: CI-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Ruff
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ruff
+        run: uv sync --locked ruff
+
+      - name: Run ruff check
+        run: uv run ruff check --output-format=github
+
+      - name: Run ruff check
+        if: always()
+        run: uv run ruff format --check
+
+  tests_packages:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ["quarantine_plugin", "quarantine_server"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: cd ${{ matrix.package }} && uv sync --locked --package ${{ matrix.package }}
+
+      - name: Run tests
+        working-directory: ${{ matrix.package }}
+        run: uv run pytest  --package $ {{ matrix.package }} --junitxml=report-${{ matrix.package }}.xml
+
+      # Имя артефакта должно быть уникальным для каждой ячейки матрицы, иначе конфликт.
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ matrix.package }}
+          path: ${{ matrix.package }}/report-*.xml
+
+  tests_e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync --locked --all-packages
+
+      - name: Run tests
+        run: uv run pytest --junitxml=report-all-packages.xml
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-all-packages
+          path: report-*.xml

@@ -2,6 +2,7 @@ import socket
 import time
 
 import httpx
+
 from quarantine_plugin.utils.base_http_client import BaseHttpClient
 
 

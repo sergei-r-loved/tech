@@ -13,8 +13,9 @@ from httpx import (
     TimeoutException,
     UnsupportedProtocol,
 )
-from quarantine_plugin.plugin import BASE_URL, Result, _post_result
 from test_data.create_run_data_generator import make_valid_run_dt
+
+from quarantine_plugin.plugin import BASE_URL, Result, _post_result
 
 
 def _handler_fabric(status, json):
