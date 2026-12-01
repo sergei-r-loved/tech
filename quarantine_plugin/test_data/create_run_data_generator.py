@@ -1,9 +1,9 @@
 import string
-from quarantine_plugin.plugin import Result, Test
 from datetime import UTC, datetime
 from random import choice, choices
 from uuid import uuid4
 
+from quarantine_plugin.plugin import Result, Test
 
 
 def _generate_random_commit():
