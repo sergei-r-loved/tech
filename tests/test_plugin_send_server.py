@@ -7,7 +7,6 @@ from uuid import uuid4
 import httpx
 import pytest
 import uvicorn
-
 from quarantine_server.app import app
 from quarantine_server.models.create_run import RunRequest
 

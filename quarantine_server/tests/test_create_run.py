@@ -1,6 +1,5 @@
 import pytest
 from psycopg.errors import UniqueViolation
-
 from quarantine_server.models.create_run import RunRequest
 from test_data.create_run_data_generator import make_valid_run
 
