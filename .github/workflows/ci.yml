@@ -28,7 +28,7 @@ jobs:
           enable-cache: true
 
       - name: Install ruff
-        run: uv sync --locked ruff
+        run: uv sync --locked --only-package ruff
 
       - name: Run ruff check
         run: uv run ruff check --output-format=github
