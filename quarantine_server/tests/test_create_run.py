@@ -1,8 +1,8 @@
 import pytest
 from psycopg.errors import UniqueViolation
+from test_data.create_run_data_generator import make_valid_run
 
 from quarantine_server.models.create_run import RunRequest
-from test_data.create_run_data_generator import make_valid_run
 
 RUNS_URL = "/v1/runs"
 RUN_URL = "/v1/runs/{run_id}"
