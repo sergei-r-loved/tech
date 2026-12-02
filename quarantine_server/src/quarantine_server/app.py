@@ -59,3 +59,10 @@ def get_run_by_run_id(run_id: str, repository: RepositoryDep):
 def get_flaky_tests_by_repo(repo: str, days: int = 7, *, repository: RepositoryDep):
     run = repository.get_flaky_by_repo(repo, days)
     return run
+
+
+@app.post(
+    "/v1/health/live",
+)
+def health():
+    return {"status": "ok"}
