@@ -61,8 +61,8 @@ def get_flaky_tests_by_repo(repo: str, days: int = 7, *, repository: RepositoryD
     return run
 
 
-@app.post(
+@app.get(
     "/v1/health/live",
 )
 def health():
-    return {"status": "ok"}
+    return

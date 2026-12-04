@@ -41,14 +41,22 @@ services:
   app1:
     <<: *app
     container_name: app1
-    ports:
-    - "8001:80"
 
   app2:
     <<: *app
     container_name: app2
+
+  lb:
+    image: haproxytech/haproxy:ubuntu-s6-3.6
+    container_name: lb
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     ports:
       - "8000:80"
+      - "8404:8404"
+    depends_on:
+      - app1
+      - app2
 
 volumes:
   postgres_data:
