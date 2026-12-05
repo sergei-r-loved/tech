@@ -50,7 +50,7 @@ services:
     image: haproxytech/haproxy:ubuntu-s6-3.6
     container_name: lb
     volumes:
-      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./haproxy/haproxy.cfg:/etc/haproxy/haproxy.cfg:ro
     ports:
       - "8000:80"
       - "8404:8404"
