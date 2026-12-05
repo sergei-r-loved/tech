@@ -10,7 +10,7 @@ class Database:
             max_size=max_size,
             kwargs={"row_factory": dict_row},
             open=False,
-            timeout=5
+            timeout=5,
         )
 
     def connect(self) -> None:
