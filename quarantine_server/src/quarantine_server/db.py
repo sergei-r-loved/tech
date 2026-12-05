@@ -10,10 +10,11 @@ class Database:
             max_size=max_size,
             kwargs={"row_factory": dict_row},
             open=False,
+            timeout=5,
         )
 
     def connect(self) -> None:
-        self.pool.open(wait=True)
+        self.pool.open(wait=False)
 
     def disconnect(self) -> None:
         self.pool.close()
