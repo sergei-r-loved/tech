@@ -5,9 +5,12 @@ x-app: &app
     dockerfile: quarantine_server/Dockerfile
   environment:
     DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+    BROKER_URL: kafka:9092
   depends_on:
     db:
       condition: service_healthy
+    kafka-init:
+      condition: service_completed_successfully
 
 services:
   db:
@@ -45,6 +48,11 @@ services:
   app2:
     <<: *app
     container_name: app2
+
+  worker-kafka-consumer:
+    <<: *app
+    container_name: worker-kafka-consumer
+    command: ["python", "-m", "quarantine_server.workers.runs_worker"]
 
   lb:
     image: haproxytech/haproxy:ubuntu-s6-3.6
@@ -84,6 +92,7 @@ services:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
 
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: false
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes: 
       - kafka_data:/var/lib/kafka/data
 
@@ -108,9 +117,7 @@ services:
           --create --if-not-exists \
           --topic runs \
           --partitions 3 \
-          --replication-factor 1 \
-          --config max.message.bytes=64000 \
-          --config flush.messages=1
+          --replication-factor 1
     restart: "no"
 
 volumes:

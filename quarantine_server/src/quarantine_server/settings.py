@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     DATABASE_MIN_SIZE: int = 2
     DATABASE_MAX_SIZE: int = 10
 
+    BROKER_URL: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
