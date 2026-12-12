@@ -24,13 +24,12 @@ async def lifespan(app: FastAPI):
 
     db.connect()
     app.state.db = db
-
     producer = KafkaProducer(
         {
             "bootstrap.servers": settings.BROKER_URL,
             "acks": "all",
             "enable.idempotence": True,
-            "delivery.timeout.ms": 1500 # maximum waiting for plugin
+            "delivery.timeout.ms": 1500, # maximum waiting for plugin
         }
     )
 

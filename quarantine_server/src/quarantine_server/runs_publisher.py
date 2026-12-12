@@ -9,7 +9,7 @@ class RunsPublisher:
         self.producer = producer
 
     def publish_run(self, run: RunRequest):
-        unpacked_run = run.model_dump()
+        unpacked_run = run.model_dump(mode="json")
         return self.producer.publish(
             topic=self.TOPIC, message=unpacked_run, key=unpacked_run["run_id"]
         )
