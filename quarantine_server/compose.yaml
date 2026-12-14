@@ -54,6 +54,7 @@ services:
     <<: *app
     container_name: worker-kafka-consumer
     command: ["python", "-m", "quarantine_server.workers.runs_worker"]
+    restart: on-failure
 
   lb:
     image: haproxytech/haproxy:ubuntu-s6-3.6
@@ -72,7 +73,6 @@ services:
     container_name: kafka
     ports:
       - "9092:9094"
-      - "9093:9093"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller

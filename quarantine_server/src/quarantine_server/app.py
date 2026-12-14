@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
     app.state.producer = producer
 
     yield
-    producer.producer.flush(5)
+    producer.flush(5)
     db.disconnect()
 
 

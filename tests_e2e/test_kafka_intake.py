@@ -1,0 +1,121 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+from uuid import uuid4
+
+import httpx
+from helpers import count, make_run, reset_offsets_to_earliest
+
+N_TESTS = 5  # тестов в одном батче
+REPO = "kafka_intake"
+
+
+def post_run(lb_url: str, run_id: str) -> int:
+    run = asdict(make_run(run_id, REPO, N_TESTS))
+    return httpx.post(f"{lb_url}/v1/runs", json=run, timeout=5).status_code
+
+
+def total(db, table: str) -> int:
+    return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def test_buffer_while_consumer_down(db, lb_url, lag, consumer):
+    batches = 50
+    consumer.stop()
+
+    run_ids = [str(uuid4()) for _ in range(batches)]
+    statuses = [post_run(lb_url, run_id) for run_id in run_ids]
+
+    assert statuses == [202] * batches, "приём не должен зависеть от консьюмера"
+    assert count(db, "run", run_ids) == 0, (
+        "консьюмер лежит - в базе ничего не должно быть"
+    )
+    peak = lag()
+    assert peak >= batches, f"батчи должны ждать в топике, лаг {peak}"
+
+    consumer.start()
+    seconds = lag.wait_zero(timeout=30)
+    print(f"\nлаг {peak}, разобран за {seconds:.1f} с после старта консьюмера")
+
+    assert count(db, "run", run_ids) == batches
+    assert count(db, "result", run_ids) == batches * N_TESTS
+
+
+def test_same_run_id_from_10_threads_one_row(db, lb_url, lag):
+    threads = 10
+    run_id = str(uuid4())
+    barrier = threading.Barrier(threads)
+
+    def post(_):
+        barrier.wait()  # все 10 стартуют разом, через балансировщик — на обе копии
+        return post_run(lb_url, run_id)
+
+    with ThreadPoolExecutor(threads) as pool:
+        statuses = list(pool.map(post, range(threads)))
+
+    assert statuses == [202] * threads
+    lag.wait_zero()
+    assert count(db, "run", [run_id]) == 1
+    assert count(db, "result", [run_id]) == N_TESTS
+
+
+def test_redelivery_writes_nothing_new(db, lb_url, lag, consumer):
+    run_id = str(uuid4())
+    assert post_run(lb_url, run_id) == 202
+    lag.wait_zero()
+    runs_before, results_before = total(db, "run"), total(db, "result")
+
+    stop_seconds = consumer.stop()
+    assert stop_seconds < 5, (
+        f"остановка заняла {stop_seconds:.1f} с — SIGTERM не обработан"
+    )
+
+    reset_offsets_to_earliest()
+    redelivered = lag()
+    assert redelivered > 0, "после сброса консьюмер должен получить всё заново"
+
+    consumer.start()
+    lag.wait_zero(timeout=60)
+    print(f"\nперечитано {redelivered} сообщений")
+
+    assert total(db, "run") == runs_before
+    assert total(db, "result") == results_before, (
+        "дубли в result: повторная доставка не идемпотентна"
+    )
+
+
+def test_kill_consumer_under_load(db, lb_url, lag, consumer):
+    stop = threading.Event()
+    sent: list[tuple[str, int]] = []
+    lock = threading.Lock()
+
+    def load():
+        while not stop.is_set():
+            run_id = str(uuid4())
+            status = post_run(lb_url, run_id)
+            with lock:
+                sent.append((run_id, status))
+            time.sleep(0.05)
+
+    with ThreadPoolExecutor(10) as pool:
+        workers = [pool.submit(load) for _ in range(10)]
+        time.sleep(2)
+        consumer.kill()
+        time.sleep(3)
+        stop.set()
+        for w in workers:
+            w.result()
+
+    run_ids = [r for r, _ in sent]
+    assert {s for _, s in sent} == {202}, "приём не должен зависеть от консьюмера"
+    assert count(db, "run", run_ids) < len(run_ids), (
+        "часть батчей должна ждать в топике"
+    )
+
+    consumer.start()
+    seconds = lag.wait_zero(timeout=90)
+    print(f"\nбатчей {len(run_ids)}, лаг разобран за {seconds:.1f} с после старта")
+
+    assert count(db, "run", run_ids) == len(run_ids)
+    assert count(db, "result", run_ids) == len(run_ids) * N_TESTS

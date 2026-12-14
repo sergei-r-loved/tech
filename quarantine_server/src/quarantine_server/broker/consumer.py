@@ -1,68 +1,58 @@
 from sys import stdout
 from threading import Event
-from time import monotonic
 
 from confluent_kafka import KafkaException
 from psycopg import DataError, IntegrityError, OperationalError
-from pydantic_core import ValidationError
+from pydantic import ValidationError
+
+MAX_BACKOFF = 30
 
 
 class KafkaConsumerWorker:
-    def __init__(self, consumer, handler, topic, timeout: int = 30):
+    def __init__(self, consumer, handler, topic):
         self.consumer = consumer
         self.handler = handler
         self.topic = topic
-        self.timeout = timeout
         self.stop_event = Event()
 
     def stop(self):
         self.stop_event.set()
 
     def run(self):
-        # Subscribe to the topic
         self.consumer.subscribe([self.topic])
-        # Consume messages
         try:
-            while True:
+            while not self.stop_event.is_set():
                 msg = self.consumer.poll(timeout=1)
                 if msg is None:
                     continue
-
                 if msg.error():
-                    stdout.write(f"Can't handle msg.\nGot {msg.value()}\n")
+                    stdout.write(f"Kafka error: {msg.error()}\n")
                     continue
-
-                self.process_message(msg)
-
+                if self.process_message(msg):
+                    self.commit(msg)
         except KeyboardInterrupt:
-            self.stop()
             stdout.write("Consumer interrupted by user\n")
 
-    def process_message(self, msg):
+    def process_message(self, msg) -> bool:
         stdout.write(
-            f"Consumed message: key={msg.key().decode('utf-8')}, "
-            f"value={msg.value().decode('utf-8')}, "
-            f"partition={msg.partition()}, offset={msg.offset()}\n"
+            f"Consumed: partition={msg.partition()}, offset={msg.offset()}, "
+            f"key={msg.key()}\n"
         )
-        start = monotonic()
-        base_sleep = 1
-        while monotonic() - start < self.timeout:
-            if self.stop_event.is_set():
-                return
+        backoff = 1
+        while not self.stop_event.is_set():
             try:
                 self.handler(msg)
-                break
+                return True
             except OperationalError as e:
-                msg = f"Failed attempt\n. DB is unavailable {e}\n"
-                stdout.write(msg)
-                if self.stop_event.wait(base_sleep):
-                    return
-                base_sleep *= 2
+                stdout.write(f"DB unavailable, retry in {backoff} s: {e}\n")
+                self.stop_event.wait(backoff)
+                backoff = min(backoff * 2, MAX_BACKOFF)
             except (ValidationError, IntegrityError, DataError) as e:
-                msg = f"Failed attempt\n. Got {e}\n"
-                break
-        result = self.consumer.commit(message=msg, asynchronous=False)
+                stdout.write(f"Bad message skipped: {e}\n")
+                return True
+        return False
 
-        for partition in result:
+    def commit(self, msg):
+        for partition in self.consumer.commit(message=msg, asynchronous=False):
             if partition.error:
                 raise KafkaException(partition.error)

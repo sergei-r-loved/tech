@@ -3,9 +3,7 @@ from sys import stdout
 from threading import Event
 from time import monotonic
 
-from confluent_kafka import KafkaException, Producer
-
-# logger = logging.getLogger(__name__)
+from confluent_kafka import KafkaException, Message, Producer
 
 
 class KafkaProducer:
@@ -14,7 +12,7 @@ class KafkaProducer:
 
     def publish(
         self, topic: str, message: dict, key: str | None = None, timeout=1.8
-    ) -> int:
+    ) -> Message:
         delivered = Event()
         result = {}
 
@@ -48,3 +46,6 @@ class KafkaProducer:
         if result["error"]:
             raise KafkaException(result["error"])
         return result["message"]
+
+    def flush(self, timeout: float = 5) -> int:
+        return self.producer.flush(timeout)
