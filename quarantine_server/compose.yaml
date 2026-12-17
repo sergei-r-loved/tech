@@ -41,7 +41,7 @@ services:
     restart: always
     ports:
       - 8080:8080
-    
+
   app1:
     <<: *app
     container_name: app1
@@ -94,11 +94,15 @@ services:
 
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: false
       KAFKA_LOG_DIRS: /var/lib/kafka/data
-    volumes: 
+    volumes:
       - kafka_data:/var/lib/kafka/data
 
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 > /dev/null 2>&1"]
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 > /dev/null 2>&1",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -111,14 +115,20 @@ services:
       kafka:
         condition: service_healthy
     entrypoint: ["/bin/bash", "-c"]
-    command: 
+    command:
       - |
+        set -eu
+
+        for topic in runs runs.dlq; do
+          echo "Creating topic: $$topic"
+
         /opt/kafka/bin/kafka-topics.sh \
           --bootstrap-server kafka:9092 \
           --create --if-not-exists \
-          --topic runs \
+          --topic $$topic \
           --partitions 3 \
           --replication-factor 1
+        done
     restart: "no"
 
 volumes:

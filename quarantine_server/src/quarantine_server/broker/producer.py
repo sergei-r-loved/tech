@@ -7,12 +7,17 @@ from confluent_kafka import KafkaException, Message, Producer
 
 
 class KafkaProducer:
-    def __init__(self, config: dict):
+    def __init__(self, config: dict, topic: str):
         self.producer = Producer(config)
+        self.topic = topic
 
-    def publish(
-        self, topic: str, message: dict, key: str | None = None, timeout=1.8
-    ) -> Message:
+    def send(
+        self,
+        value: bytes,
+        key,
+        timeout=1.8,
+        headers: dict | None = None,
+    ):
         delivered = Event()
         result = {}
 
@@ -28,10 +33,11 @@ class KafkaProducer:
             delivered.set()
 
         self.producer.produce(
-            topic=topic,
+            topic=self.topic,
             key=key,
-            value=json.dumps(message).encode("utf-8"),
+            value=value,
             callback=delivery_callback,
+            headers=headers,
         )
 
         deadline = monotonic() + timeout
@@ -46,6 +52,10 @@ class KafkaProducer:
         if result["error"]:
             raise KafkaException(result["error"])
         return result["message"]
+
+    def publish(self, message: dict, key: str | None = None, timeout=1.8) -> Message:
+        value = json.dumps(message).encode("utf-8")
+        return self.send(value, key, timeout)
 
     def flush(self, timeout: float = 5) -> int:
         return self.producer.flush(timeout)

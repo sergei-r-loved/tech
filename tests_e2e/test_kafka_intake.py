@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -5,7 +6,7 @@ from dataclasses import asdict
 from uuid import uuid4
 
 import httpx
-from helpers import count, make_run, reset_offsets_to_earliest
+from helpers import count, dlq_messages, make_run, reset_offsets_to_earliest
 
 N_TESTS = 5  # тестов в одном батче
 REPO = "kafka_intake"
@@ -119,3 +120,17 @@ def test_kill_consumer_under_load(db, lb_url, lag, consumer):
 
     assert count(db, "run", run_ids) == len(run_ids)
     assert count(db, "result", run_ids) == len(run_ids) * N_TESTS
+
+def test_batch_dubled_nodeid_message_sent_to_dlq(db, lb_url, lag, consumer):
+    run = make_run(str(uuid4()), REPO, 2)
+    run.tests[0].nodeid = run.tests[1].nodeid
+    assert httpx.post(f"{lb_url}/v1/runs", json=asdict(run), timeout=5).status_code == 202
+    lag.wait_zero(timeout=30)
+
+    messages = dlq_messages(run.run_id)
+    assert len(messages) == 1
+    assert json.loads(messages[0].value())["run_id"] == run.run_id
+    assert b"result_pkey" in dict(messages[0].headers())["error"]
+    assert count(db, "run", [run.run_id]) == 0, (
+        "transaction must be rolledback"
+    )

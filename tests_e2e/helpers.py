@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from dotenv import dotenv_values
 import httpx
@@ -27,6 +28,7 @@ STATS_URL = os.getenv("LB_STATS_URL", "http://localhost:8404/stats;csv")
 
 BACKEND = "servers"  # имя backend в haproxy.cfg
 TOPIC = "runs"
+DLQ_TOPIC = f"{TOPIC}.dlq"
 GROUP = "runs-writer"  # group.id консьюмера
 CONSUMER = "worker-kafka-consumer"  # имя сервиса и контейнера в compose
 
@@ -155,6 +157,37 @@ def reset_offsets_to_earliest() -> None:
         check=True,
         capture_output=True,
     )
+
+
+def dlq_messages(run_id):
+    messages = []
+    c = Consumer(
+        {
+            "bootstrap.servers": KAFKA_URL,
+            "group.id": f"e2e-dlq-{uuid4()}",
+            "enable.auto.commit": False,
+        }
+    )
+    partitions = c.list_topics(DLQ_TOPIC, timeout=5).topics[DLQ_TOPIC].partitions
+    for partinion_id in partitions:
+        partition = TopicPartition(DLQ_TOPIC, partinion_id)
+        low, high = c.get_watermark_offsets(partition)
+
+        partition.offset = low
+        c.assign([partition])
+
+        while True:
+            msg = c.poll(1)
+
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            if msg.key() == run_id.encode():
+                messages.append(msg)
+            if msg.offset() >= high - 1:
+                break
+    return messages
 
 
 # --- консьюмер -----------------------------------------------------------------

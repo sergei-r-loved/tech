@@ -9,8 +9,9 @@ MAX_BACKOFF = 30
 
 
 class KafkaConsumerWorker:
-    def __init__(self, consumer, handler, topic):
+    def __init__(self, consumer, handler, topic, dlq_producer):
         self.consumer = consumer
+        self.dlq_producer = dlq_producer
         self.handler = handler
         self.topic = topic
         self.stop_event = Event()
@@ -29,9 +30,37 @@ class KafkaConsumerWorker:
                     stdout.write(f"Kafka error: {msg.error()}\n")
                     continue
                 if self.process_message(msg):
+                    self.consumer.resume(self.consumer.assignment())
                     self.commit(msg)
         except KeyboardInterrupt:
             stdout.write("Consumer interrupted by user\n")
+
+    def _process_broken_message(self, msg, error) -> bool:
+        backoff = 1
+        while not self.stop_event.is_set():
+            try:
+                headers = {
+                    "original_partition": str(msg.partition()),
+                    "original_offset": str(msg.offset()),
+                    "error": str(error),
+                }
+
+                self.dlq_producer.send(
+                    topic=f"{self.topic}.dlq",
+                    value=msg.value(),
+                    key=msg.key(),
+                    headers=headers,
+                    timeout=20
+                )
+                return True
+            except (KafkaException, TimeoutError) as e:
+                self.consumer.pause(self.consumer.assignment())
+
+                stdout.write(f"DLQ unavailable, retry in {backoff} s: {e}\n")
+                while not self.stop_event.wait(backoff):
+                    self.consumer.poll(1)
+                backoff = min(backoff * 2, MAX_BACKOFF)
+        return False
 
     def process_message(self, msg) -> bool:
         stdout.write(
@@ -44,12 +73,15 @@ class KafkaConsumerWorker:
                 self.handler(msg)
                 return True
             except OperationalError as e:
+                self.consumer.pause(self.consumer.assignment())
+
                 stdout.write(f"DB unavailable, retry in {backoff} s: {e}\n")
-                self.stop_event.wait(backoff)
+                while not self.stop_event.wait(backoff):
+                    self.consumer.poll(1)
                 backoff = min(backoff * 2, MAX_BACKOFF)
             except (ValidationError, IntegrityError, DataError) as e:
-                stdout.write(f"Bad message skipped: {e}\n")
-                return True
+                if self._process_broken_message(msg, e):
+                    return True
         return False
 
     def commit(self, msg):

@@ -12,6 +12,8 @@ from quarantine_server.models.create_run import (
 )
 from quarantine_server.settings import Settings
 
+TOPIC_RUNS = "runs"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,8 +31,9 @@ async def lifespan(app: FastAPI):
             "bootstrap.servers": settings.BROKER_URL,
             "acks": "all",
             "enable.idempotence": True,
-            "delivery.timeout.ms": 1500, # maximum waiting for plugin
-        }
+            "delivery.timeout.ms": 1500,  # maximum waiting for plugin
+        },
+        TOPIC_RUNS,
     )
 
     app.state.producer = producer
