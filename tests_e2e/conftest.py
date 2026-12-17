@@ -4,6 +4,7 @@ from collections import Counter
 import httpx
 import psycopg
 import pytest
+from quarantine_server.broker.producer import KafkaProducer
 from helpers import (
     CONSUMER,
     DATABASE_URL,
@@ -90,3 +91,16 @@ def failed_attempts(monkeypatch):
 
     monkeypatch.setattr(BaseHttpClient, "_send_request", spy)
     return failures
+
+
+@pytest.fixture
+def test_producer():
+    return KafkaProducer(
+        {
+            "bootstrap.servers": "localhost:9092",
+            "acks": "all",
+            "enable.idempotence": True,
+            "delivery.timeout.ms": 1500,
+        },
+        "runs",
+    )
