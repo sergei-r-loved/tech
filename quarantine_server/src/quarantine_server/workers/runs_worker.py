@@ -31,6 +31,7 @@ def main():
             "auto.offset.reset": "earliest",
             "enable.auto.commit": False,
             "session.timeout.ms": 10_000,
+            "max.poll.interval.ms": settings.CONSUMER_MAX_POLL_INTERVAL
         }
     )
     dlq_producer = KafkaProducer(

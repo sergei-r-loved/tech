@@ -31,6 +31,7 @@ TOPIC = "runs"
 DLQ_TOPIC = f"{TOPIC}.dlq"
 GROUP = "runs-writer"  # group.id консьюмера
 CONSUMER = "worker-kafka-consumer"  # имя сервиса и контейнера в compose
+DB = "db"
 
 if not DATABASE_URL:
     DATABASE_URL = f"postgresql://{env['DB_USER']}:{env['DB_PASSWORD']}@localhost:{env['DB_PORT']}/{env['DB_NAME']}"
@@ -66,6 +67,13 @@ def container_state(name: str) -> str:
         text=True,
     ).stdout.strip()
 
+def container_health(name: str) -> str:
+    return subprocess.run(
+        ["docker", "inspect", "-f", "{{.State.Health.Status}}", name],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 def server_status(name: str) -> str:
     text = httpx.get(STATS_URL, timeout=2).text.removeprefix("# ")
@@ -77,7 +85,6 @@ def server_status(name: str) -> str:
 
 def wait_status(name: str, status: str, timeout: float = 30) -> float:
     return wait_for(lambda: server_status(name) == status, f"{name} {status}", timeout)
-
 
 # --- данные ---------------------------------------------------------------------
 
@@ -209,3 +216,21 @@ class ConsumerCtl:
     def start(self) -> None:
         compose("start", CONSUMER)
         wait_for(lambda: container_state(CONSUMER) == "running", "консьюмер running")
+
+class DbCtl:
+    def kill(self) -> float:
+        start = time.monotonic()
+        compose("kill", DB)
+        wait_for(lambda: container_state(DB) == "exited", "db exited")
+        return time.monotonic() - start
+
+    def stop(self) -> float:
+        start = time.monotonic()
+        compose("stop", DB)
+        wait_for(lambda: container_state(DB) == "exited", "db exited")
+        return time.monotonic() - start
+
+    def start(self) -> None:
+        compose("start", DB)
+        wait_for(lambda: container_health(DB) == "healthy", "db is running and healhy")
+

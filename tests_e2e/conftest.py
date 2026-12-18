@@ -8,8 +8,10 @@ from quarantine_server.broker.producer import KafkaProducer
 from helpers import (
     CONSUMER,
     DATABASE_URL,
+    DB,
     LB_URL,
     ConsumerCtl,
+    DbCtl,
     Lag,
     compose,
     container_state,
@@ -45,8 +47,10 @@ def lb_url() -> str:
 
 @pytest.fixture
 def db():
-    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
-        yield conn
+    def connect():
+        return psycopg.connect(DATABASE_URL, autocommit=True)
+
+    yield connect
 
 
 @pytest.fixture
@@ -67,6 +71,14 @@ def consumer():
     ctl = ConsumerCtl()
     yield ctl
     if container_state(CONSUMER) != "running":
+        ctl.start()
+
+
+@pytest.fixture
+def db_container():
+    ctl = DbCtl()
+    yield ctl
+    if container_state(DB) != "running":
         ctl.start()
 
 

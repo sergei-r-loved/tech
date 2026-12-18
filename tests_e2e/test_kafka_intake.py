@@ -29,9 +29,10 @@ def test_buffer_while_consumer_down(db, lb_url, lag, consumer):
     statuses = [post_run(lb_url, run_id) for run_id in run_ids]
 
     assert statuses == [202] * batches, "приём не должен зависеть от консьюмера"
-    assert count(db, "run", run_ids) == 0, (
-        "консьюмер лежит - в базе ничего не должно быть"
-    )
+    with db() as conn:
+        assert count(conn, "run", run_ids) == 0, (
+            "консьюмер лежит - в базе ничего не должно быть"
+        )
     peak = lag()
     assert peak >= batches, f"батчи должны ждать в топике, лаг {peak}"
 
@@ -39,8 +40,9 @@ def test_buffer_while_consumer_down(db, lb_url, lag, consumer):
     seconds = lag.wait_zero(timeout=30)
     print(f"\nлаг {peak}, разобран за {seconds:.1f} с после старта консьюмера")
 
-    assert count(db, "run", run_ids) == batches
-    assert count(db, "result", run_ids) == batches * N_TESTS
+    with db() as conn:
+        assert count(conn, "run", run_ids) == batches
+        assert count(conn, "result", run_ids) == batches * N_TESTS
 
 
 def test_same_run_id_from_10_threads_one_row(db, lb_url, lag):
@@ -57,15 +59,17 @@ def test_same_run_id_from_10_threads_one_row(db, lb_url, lag):
 
     assert statuses == [202] * threads
     lag.wait_zero()
-    assert count(db, "run", [run_id]) == 1
-    assert count(db, "result", [run_id]) == N_TESTS
+    with db() as conn:
+        assert count(conn, "run", [run_id]) == 1
+        assert count(conn, "result", [run_id]) == N_TESTS
 
 
 def test_redelivery_writes_nothing_new(db, lb_url, lag, consumer):
     run_id = str(uuid4())
     assert post_run(lb_url, run_id) == 202
     lag.wait_zero()
-    runs_before, results_before = total(db, "run"), total(db, "result")
+    with db() as conn:
+        runs_before, results_before = total(conn, "run"), total(conn, "result")
 
     stop_seconds = consumer.stop()
     assert stop_seconds < 5, (
@@ -80,10 +84,11 @@ def test_redelivery_writes_nothing_new(db, lb_url, lag, consumer):
     lag.wait_zero(timeout=60)
     print(f"\nперечитано {redelivered} сообщений")
 
-    assert total(db, "run") == runs_before
-    assert total(db, "result") == results_before, (
-        "дубли в result: повторная доставка не идемпотентна"
-    )
+    with db() as conn:
+        assert total(conn, "run") == runs_before
+        assert total(conn, "result") == results_before, (
+            "дубли в result: повторная доставка не идемпотентна"
+        )
 
 
 def test_kill_consumer_under_load(db, lb_url, lag, consumer):
@@ -110,16 +115,17 @@ def test_kill_consumer_under_load(db, lb_url, lag, consumer):
 
     run_ids = [r for r, _ in sent]
     assert {s for _, s in sent} == {202}, "приём не должен зависеть от консьюмера"
-    assert count(db, "run", run_ids) < len(run_ids), (
-        "часть батчей должна ждать в топике"
-    )
+    with db() as conn:
+        assert count(conn, "run", run_ids) < len(run_ids), (
+            "часть батчей должна ждать в топике"
+        )
 
     consumer.start()
     seconds = lag.wait_zero(timeout=90)
     print(f"\nбатчей {len(run_ids)}, лаг разобран за {seconds:.1f} с после старта")
-
-    assert count(db, "run", run_ids) == len(run_ids)
-    assert count(db, "result", run_ids) == len(run_ids) * N_TESTS
+    with db() as conn:
+        assert count(conn, "run", run_ids) == len(run_ids)
+        assert count(conn, "result", run_ids) == len(run_ids) * N_TESTS
 
 
 def test_batch_dubled_nodeid_message_sent_to_dlq(db, lb_url, lag):
@@ -134,7 +140,8 @@ def test_batch_dubled_nodeid_message_sent_to_dlq(db, lb_url, lag):
     assert len(messages) == 1
     assert json.loads(messages[0].value())["run_id"] == run.run_id
     assert b"result_pkey" in dict(messages[0].headers())["error"]
-    assert count(db, "run", [run.run_id]) == 0, "transaction must be rolledback"
+    with db() as conn:
+        assert count(conn, "run", [run.run_id]) == 0, "transaction must be rolledback"
 
 
 def test_broken_and_valid_batches_simiotenesly(db, test_producer, lag):
@@ -151,4 +158,20 @@ def test_broken_and_valid_batches_simiotenesly(db, test_producer, lag):
     assert len(messages) == 1
     assert json.loads(messages[0].value())["run_id"] == run_id
     assert b"result_pkey" in dict(messages[0].headers())["error"]
-    assert count(db, "run", [run_id]) == 1, "transaction must be rolledback"
+    with db() as conn:
+        assert count(conn, "run", [run_id]) == 1
+
+
+def test_messages_not_in_dlq_when_db_down(db, lb_url, lag, db_container):
+    db_container.stop()
+    run_id = str(uuid4())
+    assert post_run(lb_url, run_id) == 202
+
+    messages = dlq_messages(run_id)
+    assert len(messages) == 0
+
+    time.sleep(30)
+    db_container.start()
+    lag.wait_zero(timeout=30)
+    with db() as conn:
+        assert count(conn, "run", [run_id]) == 1

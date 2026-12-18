@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     DATABASE_MAX_SIZE: int = 10
 
     BROKER_URL: str
+    CONSUMER_MAX_POLL_INTERVAL: str
 
     model_config = SettingsConfigDict(
         env_file=".env",
