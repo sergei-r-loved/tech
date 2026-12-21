@@ -50,7 +50,7 @@ class KafkaConsumerWorker:
                     value=msg.value(),
                     key=msg.key(),
                     headers=headers,
-                    timeout=20
+                    timeout=20,
                 )
                 return True
             except (KafkaException, TimeoutError) as e:

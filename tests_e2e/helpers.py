@@ -8,9 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from dotenv import dotenv_values
 import httpx
 from confluent_kafka import Consumer, TopicPartition
+from dotenv import dotenv_values
 
 from quarantine_plugin.plugin import Result
 from quarantine_plugin.plugin import (
@@ -67,6 +67,7 @@ def container_state(name: str) -> str:
         text=True,
     ).stdout.strip()
 
+
 def container_health(name: str) -> str:
     return subprocess.run(
         ["docker", "inspect", "-f", "{{.State.Health.Status}}", name],
@@ -74,6 +75,7 @@ def container_health(name: str) -> str:
         capture_output=True,
         text=True,
     ).stdout.strip()
+
 
 def server_status(name: str) -> str:
     text = httpx.get(STATS_URL, timeout=2).text.removeprefix("# ")
@@ -85,6 +87,7 @@ def server_status(name: str) -> str:
 
 def wait_status(name: str, status: str, timeout: float = 30) -> float:
     return wait_for(lambda: server_status(name) == status, f"{name} {status}", timeout)
+
 
 # --- данные ---------------------------------------------------------------------
 
@@ -217,6 +220,7 @@ class ConsumerCtl:
         compose("start", CONSUMER)
         wait_for(lambda: container_state(CONSUMER) == "running", "консьюмер running")
 
+
 class DbCtl:
     def kill(self) -> float:
         start = time.monotonic()
@@ -233,4 +237,3 @@ class DbCtl:
     def start(self) -> None:
         compose("start", DB)
         wait_for(lambda: container_health(DB) == "healthy", "db is running and healhy")
-

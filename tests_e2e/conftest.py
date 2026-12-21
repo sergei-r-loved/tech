@@ -4,7 +4,6 @@ from collections import Counter
 import httpx
 import psycopg
 import pytest
-from quarantine_server.broker.producer import KafkaProducer
 from helpers import (
     CONSUMER,
     DATABASE_URL,
@@ -19,6 +18,7 @@ from helpers import (
 )
 
 from quarantine_plugin.utils.base_http_client import BaseHttpClient
+from quarantine_server.broker.producer import KafkaProducer
 
 # --- фикстуры -------------------------------------------------------------------
 
