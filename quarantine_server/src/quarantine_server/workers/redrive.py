@@ -9,22 +9,15 @@ DLQ_TOPIC = "runs.dlq"
 TOPIC_RUNS = "runs"
 
 
-def dlq_messages():
+def dlq_messages(consumer):
     messages = []
-    c = Consumer(
-        {
-            "bootstrap.servers": KAFKA_URL,
-            "group.id": "dlq_reder",
-            "enable.auto.commit": False,
-        }
-    )
-    partitions = c.list_topics(DLQ_TOPIC, timeout=5).topics[DLQ_TOPIC].partitions
+    partitions = consumer.list_topics(DLQ_TOPIC, timeout=5).topics[DLQ_TOPIC].partitions
     for partinion_id in partitions:
         partition = TopicPartition(DLQ_TOPIC, partinion_id)
         low, high = c.get_watermark_offsets(partition)
 
         partition.offset = low
-        c.assign([partition])
+        consumer.assign([partition])
 
         while True:
             msg = c.poll(1)
@@ -35,13 +28,24 @@ def dlq_messages():
                 continue
             if msg.key():
                 messages.append(msg)
-                c.commit(msg)
             if msg.offset() >= high - 1:
                 break
     return messages
 
 
-def send_messages_to_runs(msg):
+def send_messages_to_runs(producer, msg):
+
+    producer.send(value=msg.value(), key=msg.key(), timeout=20)
+
+
+if __name__ == "__main__":
+    c = Consumer(
+        {
+            "bootstrap.servers": KAFKA_URL,
+            "group.id": "dlq_reder",
+            "enable.auto.commit": False,
+        }
+    )
     producer = KafkaProducer(
         {
             "bootstrap.servers": KAFKA_URL,
@@ -52,11 +56,8 @@ def send_messages_to_runs(msg):
         TOPIC_RUNS,
     )
 
-    producer.send(value=msg.value(), key=msg.key(), timeout=20)
-
-
-if __name__ == "__main__":
-    messages = dlq_messages()
+    messages = dlq_messages(c)
     if messages:
         for msg in messages:
-            send_messages_to_runs(msg)
+            send_messages_to_runs(producer, msg)
+            c.commit(message=msg, asynchronous=False)

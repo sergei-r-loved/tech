@@ -1,11 +1,12 @@
 from sys import stdout
 from threading import Event
+from time import monotonic
 
 from confluent_kafka import KafkaException
 from psycopg import DataError, IntegrityError, OperationalError
 from pydantic import ValidationError
 
-MAX_BACKOFF = 30
+MAX_BACKOFF = 15
 
 
 class KafkaConsumerWorker:
@@ -46,7 +47,6 @@ class KafkaConsumerWorker:
                 }
 
                 self.dlq_producer.send(
-                    topic=f"{self.topic}.dlq",
                     value=msg.value(),
                     key=msg.key(),
                     headers=headers,
@@ -57,7 +57,8 @@ class KafkaConsumerWorker:
                 self.consumer.pause(self.consumer.assignment())
 
                 stdout.write(f"DLQ unavailable, retry in {backoff} s: {e}\n")
-                while not self.stop_event.wait(backoff):
+                deadline = monotonic() + backoff
+                while not self.stop_event.is_set() and monotonic() < deadline :
                     self.consumer.poll(1)
                 backoff = min(backoff * 2, MAX_BACKOFF)
         return False
@@ -76,7 +77,8 @@ class KafkaConsumerWorker:
                 self.consumer.pause(self.consumer.assignment())
 
                 stdout.write(f"DB unavailable, retry in {backoff} s: {e}\n")
-                while not self.stop_event.wait(backoff):
+                deadline = monotonic() + backoff
+                while not self.stop_event.is_set() and monotonic() < deadline :
                     self.consumer.poll(1)
                 backoff = min(backoff * 2, MAX_BACKOFF)
             except (ValidationError, IntegrityError, DataError) as e:
