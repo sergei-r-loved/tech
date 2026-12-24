@@ -9,33 +9,25 @@ DLQ_TOPIC = "runs.dlq"
 TOPIC_RUNS = "runs"
 
 
-def dlq_messages(consumer):
-    messages = []
-    partitions = consumer.list_topics(DLQ_TOPIC, timeout=5).topics[DLQ_TOPIC].partitions
-    for partinion_id in partitions:
-        partition = TopicPartition(DLQ_TOPIC, partinion_id)
-        low, high = c.get_watermark_offsets(partition)
-
-        partition.offset = low
-        consumer.assign([partition])
-
-        while True:
-            msg = c.poll(1)
-
-            if msg is None:
+def dlq_messages(consumer, producer):
+    metadata = consumer.list_topics(DLQ_TOPIC, timeout=5)
+    partitions = [
+        TopicPartition(DLQ_TOPIC, partition_id)
+        for partition_id in metadata.topics[DLQ_TOPIC].partitions
+    ]
+    for tp in consumer.committed(partitions, timeout=5):
+        low, high = consumer.get_watermark_offsets(tp, timeout=5)
+        position = tp.offset if tp.offset >= 0 else low
+        if position >= high:
+            continue
+        consumer.assign([TopicPartition(DLQ_TOPIC, tp.partition, position)])
+        while position < high:
+            msg = consumer.poll(1)
+            if msg is None or msg.error():
                 continue
-            if msg.error():
-                continue
-            if msg.key():
-                messages.append(msg)
-            if msg.offset() >= high - 1:
-                break
-    return messages
-
-
-def send_messages_to_runs(producer, msg):
-
-    producer.send(value=msg.value(), key=msg.key(), timeout=20)
+            producer.send(value=msg.value(), key=msg.key(), timeout=20)
+            consumer.commit(message=msg, asynchronous=False)
+            position = msg.offset() + 1
 
 
 if __name__ == "__main__":
@@ -56,8 +48,4 @@ if __name__ == "__main__":
         TOPIC_RUNS,
     )
 
-    messages = dlq_messages(c)
-    if messages:
-        for msg in messages:
-            send_messages_to_runs(producer, msg)
-            c.commit(message=msg, asynchronous=False)
+    dlq_messages(c, producer)

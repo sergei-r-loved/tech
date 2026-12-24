@@ -39,7 +39,6 @@ class KafkaProducer:
             callback=delivery_callback,
             headers=headers,
         )
-
         deadline = monotonic() + timeout
 
         while not delivered.is_set():

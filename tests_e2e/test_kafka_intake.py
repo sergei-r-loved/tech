@@ -6,7 +6,13 @@ from dataclasses import asdict
 from uuid import uuid4
 
 import httpx
-from helpers import count, dlq_messages, make_run, reset_offsets_to_earliest
+from helpers import (
+    count,
+    dlq_messages,
+    make_run,
+    reset_offsets_to_earliest,
+    run_redrive,
+)
 
 N_TESTS = 5  # тестов в одном батче
 REPO = "kafka_intake"
@@ -145,19 +151,20 @@ def test_batch_dubled_nodeid_message_sent_to_dlq(db, lb_url, lag):
 
 
 def test_broken_and_valid_batches_simiotenesly(db, test_producer, lag):
+    producer = test_producer("runs")
     run_id = str(uuid4())
-    broken_run = make_run(run_id, REPO, 2)
-    broken_run.tests[0].nodeid = broken_run.tests[1].nodeid
+    value = b"not json"
+    broken_run = value
     valid_run = make_run(run_id, REPO, 2)
 
-    test_producer.send(json.dumps(asdict(broken_run)).encode("utf-8"), key=run_id)
-    test_producer.publish(asdict(valid_run), key=run_id)
+    producer.send(value=broken_run, key=run_id)
+    producer.publish(asdict(valid_run), key=run_id)
     lag.wait_zero(timeout=30)
 
     messages = dlq_messages(run_id)
     assert len(messages) == 1
-    assert json.loads(messages[0].value())["run_id"] == run_id
-    assert b"result_pkey" in dict(messages[0].headers())["error"]
+    assert messages[0].value() == value
+    assert b"1 validation error" in dict(messages[0].headers())["error"]
     with db() as conn:
         assert count(conn, "run", [run_id]) == 1
 
@@ -168,10 +175,28 @@ def test_messages_not_in_dlq_when_db_down(db, lb_url, lag, db_container):
     assert post_run(lb_url, run_id) == 202
 
     messages = dlq_messages(run_id)
-    assert len(messages) == 0
 
     time.sleep(30)
     db_container.start()
     lag.wait_zero(timeout=30)
+    assert len(messages) == 0
     with db() as conn:
         assert count(conn, "run", [run_id]) == 1
+
+
+def test_redrive_messages_from_dlq_to_runs(db, lag, test_producer):
+    tests_count = 2
+    producer = test_producer("runs.dlq")
+    run_id = str(uuid4())
+    valid_run = make_run(run_id, REPO, tests_count)
+    producer.publish(asdict(valid_run), key=run_id)
+    messages = dlq_messages(run_id)
+    assert len(messages) == 1
+
+    run_redrive()
+
+    lag.wait_zero(timeout=30)
+
+    with db() as conn:
+        assert count(conn, "run", [run_id]) == 1
+        assert count(conn, "result", [run_id]) == tests_count

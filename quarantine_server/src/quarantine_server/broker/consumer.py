@@ -52,6 +52,7 @@ class KafkaConsumerWorker:
                     headers=headers,
                     timeout=20,
                 )
+                print(f"Message sent to {self.topic}")
                 return True
             except (KafkaException, TimeoutError) as e:
                 self.consumer.pause(self.consumer.assignment())

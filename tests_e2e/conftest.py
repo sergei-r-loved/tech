@@ -107,12 +107,15 @@ def failed_attempts(monkeypatch):
 
 @pytest.fixture
 def test_producer():
-    return KafkaProducer(
-        {
-            "bootstrap.servers": "localhost:9092",
-            "acks": "all",
-            "enable.idempotence": True,
-            "delivery.timeout.ms": 1500,
-        },
-        "runs",
-    )
+    def wrapper(topic):
+        return KafkaProducer(
+            {
+                "bootstrap.servers": "localhost:9092",
+                "acks": "all",
+                "enable.idempotence": True,
+                "delivery.timeout.ms": 1500,
+            },
+            topic,
+        )
+
+    return wrapper

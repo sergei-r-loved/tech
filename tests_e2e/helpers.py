@@ -199,8 +199,21 @@ def dlq_messages(run_id):
                 break
     return messages
 
+def run_redrive():
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "worker-kafka-consumer",
+            "python",
+            "-m",
+            "quarantine_server.workers.redrive"
+        ],
+        check=True,
+        capture_output=True,
+    )
 
-# --- консьюмер -----------------------------------------------------------------
+# --- containers -----------------------------------------------------------------
 
 
 class ConsumerCtl:
