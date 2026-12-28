@@ -3,13 +3,18 @@ import os
 from confluent_kafka import Consumer, TopicPartition
 
 from quarantine_server.broker.producer import KafkaProducer
+from quarantine_server.db import Database
+from quarantine_server.repository import Repository
+from quarantine_server.settings import Settings
 
-KAFKA_URL = os.getenv("KAFKA_URL", "localhost:9092")
+BROKER_URL = os.getenv("BROKER_URL", "localhost:9092")
 DLQ_TOPIC = "runs.dlq"
 TOPIC_RUNS = "runs"
+GROUP_ID = "dlq_reder"
+REDRIVE_ATTEMPTS = 5
 
 
-def dlq_messages(consumer, producer):
+def redrive(consumer, producer, db):
     metadata = consumer.list_topics(DLQ_TOPIC, timeout=5)
     partitions = [
         TopicPartition(DLQ_TOPIC, partition_id)
@@ -25,27 +30,49 @@ def dlq_messages(consumer, producer):
             msg = consumer.poll(1)
             if msg is None or msg.error():
                 continue
-            producer.send(value=msg.value(), key=msg.key(), timeout=20)
+            headers = dict(msg.headers() or [])
+            attempts = int(headers.get("redrive_attempts", 0))
+            if attempts >= REDRIVE_ATTEMPTS:
+                with db.pool.connection() as conn:
+                    Repository(connection=conn).save_broken_message(
+                        msg.key().decode("utf-8"), msg.value().decode("utf-8")
+                    )
+                    consumer.commit(message=msg, asynchronous=False)
+                position = msg.offset() + 1
+                continue
+            headers["redrive_attempts"] = str(attempts + 1)
+            producer.send(value=msg.value(), key=msg.key(), headers=headers, timeout=7)
             consumer.commit(message=msg, asynchronous=False)
             position = msg.offset() + 1
 
 
-if __name__ == "__main__":
-    c = Consumer(
+def main():
+    consumer = Consumer(
         {
-            "bootstrap.servers": KAFKA_URL,
-            "group.id": "dlq_reder",
+            "bootstrap.servers": BROKER_URL,
+            "group.id": GROUP_ID,
             "enable.auto.commit": False,
         }
     )
     producer = KafkaProducer(
         {
-            "bootstrap.servers": KAFKA_URL,
+            "bootstrap.servers": BROKER_URL,
             "acks": "all",
             "enable.idempotence": True,
-            "delivery.timeout.ms": 1500,  # maximum waiting for plugin
+            "delivery.timeout.ms": 5000,
         },
         TOPIC_RUNS,
     )
+    settings = Settings()
+    db = Database(database_url=settings.DATABASE_URL, min_size=1, max_size=2)
+    db.connect()
 
-    dlq_messages(c, producer)
+    try:
+        redrive(consumer, producer, db)
+    finally:
+        db.disconnect()
+        consumer.close()
+
+
+if __name__ == "__main__":
+    main()

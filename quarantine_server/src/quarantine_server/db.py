@@ -11,7 +11,7 @@ class Database:
             kwargs={"row_factory": dict_row},
             open=False,
             timeout=5,
-            reconnect_timeout=5
+            reconnect_timeout=5,
         )
 
     def connect(self) -> None:

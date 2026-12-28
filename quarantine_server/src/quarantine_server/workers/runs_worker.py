@@ -39,7 +39,7 @@ def main():
             "bootstrap.servers": settings.BROKER_URL,
             "acks": "all",
             "enable.idempotence": True,
-            "delivery.timeout.ms": 15000,
+            "delivery.timeout.ms": 5000,
         },
         DLQ_TOPIC,
     )

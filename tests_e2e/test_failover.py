@@ -49,5 +49,6 @@ def test_kill_app1_under_load(db, lb_url, lag, kill_app1, failed_attempts):
     assert {s for _, _, s in sent} == {202}
 
     lag.wait_zero()  # запись в базу теперь асинхронная — ждём консьюмера
-    assert count(db, "run", run_ids) == len(run_ids)
-    assert count(db, "result", run_ids) == len(run_ids) * N_TESTS
+    with db() as conn:
+        assert count(conn, "run", run_ids) == len(run_ids)
+        assert count(conn, "result", run_ids) == len(run_ids) * N_TESTS

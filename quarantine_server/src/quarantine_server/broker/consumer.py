@@ -45,21 +45,23 @@ class KafkaConsumerWorker:
                     "original_offset": str(msg.offset()),
                     "error": str(error),
                 }
+                message_headers = msg.headers() or []
+                if not message_headers:
+                    message_headers = list(headers.items()) + message_headers
 
                 self.dlq_producer.send(
                     value=msg.value(),
                     key=msg.key(),
-                    headers=headers,
-                    timeout=20,
+                    headers=message_headers,
+                    timeout=7,
                 )
-                print(f"Message sent to {self.topic}")
                 return True
             except (KafkaException, TimeoutError) as e:
                 self.consumer.pause(self.consumer.assignment())
 
                 stdout.write(f"DLQ unavailable, retry in {backoff} s: {e}\n")
                 deadline = monotonic() + backoff
-                while not self.stop_event.is_set() and monotonic() < deadline :
+                while not self.stop_event.is_set() and monotonic() < deadline:
                     self.consumer.poll(1)
                 backoff = min(backoff * 2, MAX_BACKOFF)
         return False
@@ -79,7 +81,7 @@ class KafkaConsumerWorker:
 
                 stdout.write(f"DB unavailable, retry in {backoff} s: {e}\n")
                 deadline = monotonic() + backoff
-                while not self.stop_event.is_set() and monotonic() < deadline :
+                while not self.stop_event.is_set() and monotonic() < deadline:
                     self.consumer.poll(1)
                 backoff = min(backoff * 2, MAX_BACKOFF)
             except (ValidationError, IntegrityError, DataError) as e:

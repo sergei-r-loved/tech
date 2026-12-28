@@ -68,6 +68,17 @@ def container_state(name: str) -> str:
     ).stdout.strip()
 
 
+def restart_count(name: str) -> int:
+    return int(
+        subprocess.run(
+            ["docker", "inspect", "-f", "{{.RestartCount}}", name],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+
+
 def container_health(name: str) -> str:
     return subprocess.run(
         ["docker", "inspect", "-f", "{{.State.Health.Status}}", name],
@@ -147,7 +158,7 @@ class Lag:
         self._c.close()
 
 
-def reset_offsets_to_earliest() -> None:
+def rewind_offsets() -> None:
     subprocess.run(
         [
             "docker",
@@ -161,7 +172,8 @@ def reset_offsets_to_earliest() -> None:
             "--topic",
             TOPIC,
             "--reset-offsets",
-            "--to-earliest",
+            "--shift-by",
+            "-1",
             "--execute",
         ],
         check=True,
@@ -182,6 +194,8 @@ def dlq_messages(run_id):
     for partinion_id in partitions:
         partition = TopicPartition(DLQ_TOPIC, partinion_id)
         low, high = c.get_watermark_offsets(partition)
+        if low == high:
+            continue
 
         partition.offset = low
         c.assign([partition])
@@ -197,7 +211,9 @@ def dlq_messages(run_id):
                 messages.append(msg)
             if msg.offset() >= high - 1:
                 break
+    c.close()
     return messages
+
 
 def run_redrive():
     subprocess.run(
@@ -207,11 +223,12 @@ def run_redrive():
             "worker-kafka-consumer",
             "python",
             "-m",
-            "quarantine_server.workers.redrive"
+            "quarantine_server.workers.redrive",
         ],
         check=True,
         capture_output=True,
     )
+
 
 # --- containers -----------------------------------------------------------------
 

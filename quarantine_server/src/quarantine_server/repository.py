@@ -74,3 +74,17 @@ class Repository:
         with self.conn.cursor() as cur:
             result = cur.execute(query, {"repo": repo, "days": days}).fetchall()
             return result
+
+    def save_broken_message(self, key, value) -> bool:
+        query = """
+            INSERT INTO broken_messages (run_id, value)
+            VALUES (%(run_id)s, %(value)s)
+            ON CONFLICT (run_id) DO NOTHING
+            RETURNING run_id
+        """
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute(
+                query,
+                {"run_id": key, "value": str(value)},
+            ).fetchone()
+        return True

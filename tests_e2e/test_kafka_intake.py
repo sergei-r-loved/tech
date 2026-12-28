@@ -6,11 +6,14 @@ from dataclasses import asdict
 from uuid import uuid4
 
 import httpx
+from quarantine_server.workers.redrive import REDRIVE_ATTEMPTS
 from helpers import (
+    CONSUMER,
     count,
     dlq_messages,
     make_run,
-    reset_offsets_to_earliest,
+    restart_count,
+    rewind_offsets,
     run_redrive,
 )
 
@@ -82,9 +85,9 @@ def test_redelivery_writes_nothing_new(db, lb_url, lag, consumer):
         f"остановка заняла {stop_seconds:.1f} с — SIGTERM не обработан"
     )
 
-    reset_offsets_to_earliest()
+    rewind_offsets()
     redelivered = lag()
-    assert redelivered > 0, "после сброса консьюмер должен получить всё заново"
+    assert redelivered > 0, "после отката консьюмер должен получить сообщения заново"
 
     consumer.start()
     lag.wait_zero(timeout=60)
@@ -148,6 +151,7 @@ def test_batch_dubled_nodeid_message_sent_to_dlq(db, lb_url, lag):
     assert b"result_pkey" in dict(messages[0].headers())["error"]
     with db() as conn:
         assert count(conn, "run", [run.run_id]) == 0, "transaction must be rolledback"
+        assert count(conn, "result", [run.run_id]) == 0
 
 
 def test_broken_and_valid_batches_simiotenesly(db, test_producer, lag):
@@ -170,16 +174,17 @@ def test_broken_and_valid_batches_simiotenesly(db, test_producer, lag):
 
 
 def test_messages_not_in_dlq_when_db_down(db, lb_url, lag, db_container):
+    restarts = restart_count(CONSUMER)
     db_container.stop()
     run_id = str(uuid4())
     assert post_run(lb_url, run_id) == 202
 
-    messages = dlq_messages(run_id)
-
-    time.sleep(30)
+    time.sleep(30)  # дольше max.poll.interval.ms стенда (15 с)
     db_container.start()
     lag.wait_zero(timeout=30)
-    assert len(messages) == 0
+
+    assert dlq_messages(run_id) == [], "отказ базы — не яд, в DLQ не место"
+    assert restart_count(CONSUMER) == restarts, "консьюмер должен ждать, а не падать"
     with db() as conn:
         assert count(conn, "run", [run_id]) == 1
 
@@ -200,3 +205,23 @@ def test_redrive_messages_from_dlq_to_runs(db, lag, test_producer):
     with db() as conn:
         assert count(conn, "run", [run_id]) == 1
         assert count(conn, "result", [run_id]) == tests_count
+
+
+def test_redrive_messages_to_db_when_retries_exhaust(db, lag, test_producer):
+    run_id = str(uuid4())
+    value = b"not json"
+    broken_run = value
+    producer = test_producer("runs")
+    producer.send(value=broken_run, key=run_id)
+    for i in range(1, REDRIVE_ATTEMPTS):
+        lag.wait_zero(timeout=30)
+        messages = dlq_messages(run_id)
+        assert len(messages) == i
+
+        run_redrive()
+
+    lag.wait_zero(timeout=30)
+
+    with db() as conn:
+        assert count(conn, "broken_messages", [run_id]) == 1
+        assert count(conn, "result", [run_id]) == 0

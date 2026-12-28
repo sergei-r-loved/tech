@@ -20,6 +20,11 @@ CREATE TABLE result (
     PRIMARY KEY (run_id, nodeid)
 );
 
+CREATE TABLE broken_messages (
+    run_id text PRIMARY KEY,
+    value text NOT NULL
+);
+
 CREATE INDEX run_id_nodeid_status_failed_not_quarantined
 ON result (run_id, nodeid)
 WHERE status = 'failed';
