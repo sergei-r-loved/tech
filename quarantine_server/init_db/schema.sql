@@ -21,8 +21,14 @@ CREATE TABLE result (
 );
 
 CREATE TABLE broken_messages (
-    run_id text PRIMARY KEY,
-    value text NOT NULL
+    dlq_partition int NOT NULL,
+    dlq_offset bigint NOT NULL,
+    run_id text,
+    value bytea,
+    error text,
+    attempts int NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (dlq_partition, dlq_offset)
 );
 
 CREATE INDEX run_id_nodeid_status_failed_not_quarantined

@@ -2,6 +2,7 @@ import os
 
 from confluent_kafka import Consumer, TopicPartition
 
+from quarantine_server.broker.consumer import ATTEMPTS_HEADER
 from quarantine_server.broker.producer import KafkaProducer
 from quarantine_server.db import Database
 from quarantine_server.repository import Repository
@@ -12,6 +13,12 @@ DLQ_TOPIC = "runs.dlq"
 TOPIC_RUNS = "runs"
 GROUP_ID = "dlq_reder"
 REDRIVE_ATTEMPTS = 5
+
+
+def _to_text(raw: bytes | None) -> str | None:
+    if raw is None:
+        return None
+    return raw.decode("utf-8", errors="replace").replace("\x00", "\ufffd")
 
 
 def redrive(consumer, producer, db):
@@ -31,16 +38,21 @@ def redrive(consumer, producer, db):
             if msg is None or msg.error():
                 continue
             headers = dict(msg.headers() or [])
-            attempts = int(headers.get("redrive_attempts", 0))
+            attempts = int(headers.get(ATTEMPTS_HEADER, 0))
             if attempts >= REDRIVE_ATTEMPTS:
                 with db.pool.connection() as conn:
                     Repository(connection=conn).save_broken_message(
-                        msg.key().decode("utf-8"), msg.value().decode("utf-8")
+                        dlq_partition=msg.partition(),
+                        dlq_offset=msg.offset(),
+                        run_id=_to_text(msg.key()),
+                        value=msg.value(),
+                        error=_to_text(headers.get("error")),
+                        attempts=attempts,
                     )
-                    consumer.commit(message=msg, asynchronous=False)
+                consumer.commit(message=msg, asynchronous=False)
                 position = msg.offset() + 1
                 continue
-            headers["redrive_attempts"] = str(attempts + 1)
+            headers[ATTEMPTS_HEADER] = str(attempts + 1)
             producer.send(value=msg.value(), key=msg.key(), headers=headers, timeout=7)
             consumer.commit(message=msg, asynchronous=False)
             position = msg.offset() + 1

@@ -31,7 +31,7 @@ class KafkaProducer:
                     f"Message delivered to {msg.topic()} [{msg.partition()}] @ offset {msg.offset()}\n"
                 )
             delivered.set()
-        
+
         self.producer.produce(
             topic=self.topic,
             key=key,

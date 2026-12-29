@@ -6,7 +6,6 @@ from dataclasses import asdict
 from uuid import uuid4
 
 import httpx
-from quarantine_server.workers.redrive import REDRIVE_ATTEMPTS
 from helpers import (
     CONSUMER,
     count,
@@ -16,6 +15,9 @@ from helpers import (
     rewind_offsets,
     run_redrive,
 )
+
+from quarantine_server.broker.consumer import ATTEMPTS_HEADER
+from quarantine_server.workers.redrive import REDRIVE_ATTEMPTS
 
 N_TESTS = 5  # тестов в одном батче
 REPO = "kafka_intake"
@@ -209,19 +211,30 @@ def test_redrive_messages_from_dlq_to_runs(db, lag, test_producer):
 
 def test_redrive_messages_to_db_when_retries_exhaust(db, lag, test_producer):
     run_id = str(uuid4())
-    value = b"not json"
-    broken_run = value
-    producer = test_producer("runs")
-    producer.send(value=broken_run, key=run_id)
-    for i in range(1, REDRIVE_ATTEMPTS):
+    value = b"\xff not json"
+    test_producer("runs").send(value=value, key=run_id)
+
+    for returned in range(REDRIVE_ATTEMPTS + 1):
         lag.wait_zero(timeout=30)
         messages = dlq_messages(run_id)
-        assert len(messages) == i
+        assert len(messages) == returned + 1
+        attempts = max(int(dict(m.headers()).get(ATTEMPTS_HEADER, 0)) for m in messages)
+        assert attempts == returned, "счётчик должен расти с каждым redrive"
+        with db() as conn:
+            assert count(conn, "broken_messages", [run_id]) == 0
 
         run_redrive()
 
     lag.wait_zero(timeout=30)
-
+    assert len(dlq_messages(run_id)) == REDRIVE_ATTEMPTS + 1, "больше не ходит по кругу"
     with db() as conn:
-        assert count(conn, "broken_messages", [run_id]) == 1
-        assert count(conn, "result", [run_id]) == 0
+        rows = conn.execute(
+            "SELECT value, error, attempts FROM broken_messages WHERE run_id = %s",
+            (run_id,),
+        ).fetchall()
+        assert count(conn, "run", [run_id]) == 0
+    assert len(rows) == 1
+    saved_value, error, saved_attempts = rows[0]
+    assert saved_value == value
+    assert "1 validation error" in error
+    assert saved_attempts == REDRIVE_ATTEMPTS

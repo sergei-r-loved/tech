@@ -7,6 +7,7 @@ from psycopg import DataError, IntegrityError, OperationalError
 from pydantic import ValidationError
 
 MAX_BACKOFF = 15
+ATTEMPTS_HEADER = "redrive_attempts"
 
 
 class KafkaConsumerWorker:
@@ -45,14 +46,14 @@ class KafkaConsumerWorker:
                     "original_offset": str(msg.offset()),
                     "error": str(error),
                 }
-                message_headers = msg.headers() or []
-                if not message_headers:
-                    message_headers = list(headers.items()) + message_headers
+                attempts = dict(msg.headers() or []).get(ATTEMPTS_HEADER)
+                if attempts is not None:
+                    headers[ATTEMPTS_HEADER] = attempts
 
                 self.dlq_producer.send(
                     value=msg.value(),
                     key=msg.key(),
-                    headers=message_headers,
+                    headers=headers,
                     timeout=7,
                 )
                 return True

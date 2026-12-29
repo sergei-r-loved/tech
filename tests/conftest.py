@@ -21,7 +21,6 @@ INIT_DB = (
 
 
 class DbProducer:
-
     def __init__(self, config: dict, topic: str): ...
 
     def publish(self, message: dict, key: str | None = None, timeout: float = 0):
