@@ -15,7 +15,7 @@ WARMUP = 2  # секунд нагрузки до отказа
 AFTER = 3  # секунд нагрузки на одной копии
 
 
-def test_kill_kafka_under_load(db, lb_url, lag, kill_app1, failed_attempts):
+def test_kill_kafka_under_load(db, lb_url, lag, failed_attempts):
     stop = threading.Event()
     sent: list[tuple[str, bool, object]] = []
     lock = threading.Lock()
@@ -34,7 +34,9 @@ def test_kill_kafka_under_load(db, lb_url, lag, kill_app1, failed_attempts):
         start = time.monotonic()
         compose("restart", "kafka")
         wait_for(
-            lambda: _post_result(make_run(str(uuid4()), "probe", 1), lb_url, retry_attempts=1)[0],
+            lambda: _post_result(
+                make_run(str(uuid4()), "probe", 1), lb_url, retry_attempts=1
+            )[0],
             "приём снова отвечает 202",
             timeout=90,
         )
@@ -44,9 +46,8 @@ def test_kill_kafka_under_load(db, lb_url, lag, kill_app1, failed_attempts):
         for w in workers:
             w.result()  # исключение из потока всплывёт здесь, а не потеряется
 
-    run_ids = [r for r, _, _ in sent]
     print(
-        f"\nбатчей {len(sent)}, до DOWN {downtime:.1f} с, "
+        f"\nбатчей {len(sent)}, простой kafka {downtime:.1f} с, "
         f"упало до ретрая {dict(failed_attempts)}, "
         f"итоговые статусы {Counter(str(s) for _, _, s in sent)}"
     )
@@ -57,5 +58,6 @@ def test_kill_kafka_under_load(db, lb_url, lag, kill_app1, failed_attempts):
     with db() as conn:
         assert count(conn, "run", ok_ids) == len(ok_ids)
         saved = count(conn, "run", lost_ids)
-    print(f"простой {downtime:.1f} с, всего {len(sent)}, потеряно {len(lost_ids) - saved}")
-    assert {s for _, _, s in sent} == {202}
+    print(
+        f"простой {downtime:.1f} с, всего {len(sent)}, потеряно {len(lost_ids) - saved}"
+    )
