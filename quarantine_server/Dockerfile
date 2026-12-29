@@ -17,6 +17,7 @@ COPY quarantine_server/src /app/quarantine_server/src
 RUN uv sync --locked --package quarantine-server --no-dev --no-editable
 
 ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1
 
 EXPOSE 80
 

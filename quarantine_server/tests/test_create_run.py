@@ -1,8 +1,10 @@
+import psycopg
 import pytest
 from psycopg.errors import UniqueViolation
 from test_data.create_run_data_generator import make_valid_run
 
 from quarantine_server.models.create_run import RunRequest
+from quarantine_server.repository import Repository
 
 RUNS_URL = "/v1/runs"
 RUN_URL = "/v1/runs/{run_id}"
@@ -41,14 +43,14 @@ def test_two_different_runs_202(client):
     assert client.post(RUNS_URL, json=_valid_body()).status_code == 202
 
 
-def test_repeat_same_run_200_same_body(client):
+def test_repeat_same_run_202_same_body(client):
     body = _valid_body()
 
-    client.post(RUNS_URL, json=body)
+    first = client.post(RUNS_URL, json=body)
     second = client.post(RUNS_URL, json=body)
 
-    assert second.status_code == 200
-    assert second.json() == {"message": "Run already exists"}
+    assert second.status_code == first.status_code == 202
+    assert second.json() == first.json()
 
 
 def test_repeat_does_not_overwrite_run(client):
@@ -130,14 +132,16 @@ def test_unknown_status_422(client):
     assert ["body", "tests", 0, "status"] in _error_locs(response)
 
 
-def test_rollback_if_error_404(client):
-    body = _valid_body(2)
-    body["tests"][0]["nodeid"] = "banana"
-    body["tests"][1]["nodeid"] = "banana"
+def test_save_run_rolls_back_on_duplicate_nodeid(client, postgres):
+    run = make_valid_run(2)
+    run.tests[1].nodeid = run.tests[0].nodeid
 
-    with pytest.raises(UniqueViolation):
-        client.post(RUNS_URL, json=body)
-    response = client.get(RUN_URL.format(run_id=body["run_id"]))
+    with (
+        psycopg.connect(postgres.get_connection_url(), autocommit=True) as conn,
+        pytest.raises(UniqueViolation),
+    ):
+        Repository(conn).save_run(run)
+    response = client.get(RUN_URL.format(run_id=run.run_id))
 
     assert response.status_code == 404
 

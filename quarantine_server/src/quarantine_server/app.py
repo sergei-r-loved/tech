@@ -1,14 +1,18 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Response
+from confluent_kafka import KafkaException
+from fastapi import FastAPI, HTTPException, Response, status
 
+from quarantine_server.broker.producer import KafkaProducer
 from quarantine_server.db import Database
-from quarantine_server.dependency import RepositoryDep
+from quarantine_server.dependency import RepositoryDep, RunsPublisherDep
 from quarantine_server.models.create_run import (
     CreateResponse,
     RunRequest,
 )
 from quarantine_server.settings import Settings
+
+TOPIC_RUNS = "runs"
 
 
 @asynccontextmanager
@@ -22,8 +26,20 @@ async def lifespan(app: FastAPI):
 
     db.connect()
     app.state.db = db
+    producer = KafkaProducer(
+        {
+            "bootstrap.servers": settings.BROKER_URL,
+            "acks": "all",
+            "enable.idempotence": True,
+            "delivery.timeout.ms": 1500,  # maximum waiting for plugin
+        },
+        TOPIC_RUNS,
+    )
+
+    app.state.producer = producer
 
     yield
+    producer.flush(5)
     db.disconnect()
 
 
@@ -35,16 +51,18 @@ app = FastAPI(lifespan=lifespan)
     response_model=CreateResponse,
     responses={
         202: {"model": CreateResponse, "description": "Run created"},
-        200: {"model": CreateResponse, "description": "Run already exists"},
     },
 )
-def create_run(run: RunRequest, response: Response, repository: RepositoryDep):
-    result = repository.save_run(run)
-    if result:
-        response.status_code = 202
-        return CreateResponse(message="Run created")
-    response.status_code = 200
-    return CreateResponse(message="Run already exists")
+def create_run(run: RunRequest, response: Response, producer: RunsPublisherDep):
+    try:
+        producer.publish_run(run)
+    except (TimeoutError, KafkaException, BufferError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Kafka unavailable: {e}",
+        )
+    response.status_code = 202
+    return CreateResponse(message="Run created")
 
 
 @app.get("/v1/runs/{run_id}")
